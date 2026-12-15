@@ -25,24 +25,30 @@ public class User {
         this.passwordHash = passwordHash;
     }
 
-    public void changeUsername(String newUsername) {
-        this.username = newUsername;
+    /**
+     * 只套用非 null 的欄位；null 代表「這個欄位不改」。
+     * bio 和 image 傳空字串（或全空白）代表清空，存成 null。
+     */
+    public void update(String username, String email, String passwordHash, String bio, String image) {
+        if (username != null) {
+            this.username = username;
+        }
+        if (email != null) {
+            this.email = email;
+        }
+        if (passwordHash != null) {
+            this.passwordHash = passwordHash;
+        }
+        if (bio != null) {
+            this.bio = blankToNull(bio);
+        }
+        if (image != null) {
+            this.image = blankToNull(image);
+        }
     }
 
-    public void changeEmail(String newEmail) {
-        this.email = newEmail;
-    }
-
-    public void changePassword(String newPasswordHash) {
-        this.passwordHash = newPasswordHash;
-    }
-
-    public void changeBio(String newBio) {
-        this.bio = newBio;
-    }
-
-    public void changeImage(String newImage) {
-        this.image = newImage;
+    private static String blankToNull(String value) {
+        return value.isBlank() ? null : value;
     }
 
     public Long getId() {

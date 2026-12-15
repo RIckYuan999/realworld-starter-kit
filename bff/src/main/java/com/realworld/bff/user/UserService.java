@@ -2,17 +2,14 @@ package com.realworld.bff.user;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
-import com.realworld.bff.common.ConflictException;
-import com.realworld.bff.common.InvalidCredentialsException;
-import com.realworld.bff.common.InvalidTokenException;
-import com.realworld.bff.security.JwtService;
-import com.realworld.bff.user.dto.LoginRequest;
-import com.realworld.bff.user.dto.RegisterRequest;
-import com.realworld.bff.user.dto.UpdateUserRequest;
-import com.realworld.bff.user.dto.UserDto;
-
 import org.springframework.transaction.annotation.Transactional;
+
+import com.realworld.bff.common.ApiException;
+import com.realworld.bff.security.JwtService;
+import com.realworld.bff.user.dto.LoginUser;
+import com.realworld.bff.user.dto.NewUser;
+import com.realworld.bff.user.dto.UpdateUser;
+import com.realworld.bff.user.dto.UserDto;
 
 @Service
 public class UserService {
@@ -29,78 +26,66 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public UserDto getUserById(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(InvalidTokenException::new);
+        User user = findUser(userId);
 
-        return toUserDto(user);
+        return UserDto.from(user, jwtService.generateToken(user.getId()));
     }
 
     @Transactional
-    public UserDto register(RegisterRequest.Register request) {
-        if (userRepository.existsByUsername(request.username())) {
-            throw new ConflictException("username");
-        }
-        if (userRepository.existsByEmail(request.email())) {
-            throw new ConflictException("email");
-        }
+    public UserDto register(NewUser newUser) {
+        ensureUsernameAvailable(newUser.username());
+        ensureEmailAvailable(newUser.email());
 
-        String passwordHash = passwordEncoder.encode(request.password());
-        User user = new User(request.username(), request.email(), passwordHash);
-        User saved = userRepository.save(user);
+        String passwordHash = passwordEncoder.encode(newUser.password());
+        User user = userRepository.save(new User(newUser.username(), newUser.email(), passwordHash));
 
-        return toUserDto(saved);
+        return UserDto.from(user, jwtService.generateToken(user.getId()));
     }
 
     @Transactional(readOnly = true)
-    public UserDto login(LoginRequest.Login request) {
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(InvalidCredentialsException::new);
+    public UserDto login(LoginUser credentials) {
+        User user = userRepository.findByEmail(credentials.email())
+                .orElseThrow(ApiException::invalidCredentials);
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new InvalidCredentialsException();
+        if (!passwordEncoder.matches(credentials.password(), user.getPasswordHash())) {
+            throw ApiException.invalidCredentials();
         }
 
-        return toUserDto(user);
+        return UserDto.from(user, jwtService.generateToken(user.getId()));
     }
 
     @Transactional
-    public UserDto updateUser(Long userId, UpdateUserRequest.UpdateUser request) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(InvalidTokenException::new);
+    public UserDto updateUser(Long userId, UpdateUser changes) {
+        User user = findUser(userId);
 
-        String newUsername = request.username();
-        if (newUsername != null && !newUsername.equals(user.getUsername())) {
-            if (userRepository.existsByUsername(newUsername)) {
-                throw new ConflictException("username");
-            }
-            user.changeUsername(newUsername);
+        if (changes.username() != null && !changes.username().equals(user.getUsername())) {
+            ensureUsernameAvailable(changes.username());
+        }
+        if (changes.email() != null && !changes.email().equals(user.getEmail())) {
+            ensureEmailAvailable(changes.email());
         }
 
-        String newEmail = request.email();
-        if (newEmail != null && !newEmail.equals(user.getEmail())) {
-            if (userRepository.existsByEmail(newEmail)) {
-                throw new ConflictException("email");
-            }
-            user.changeEmail(newEmail);
-        }
+        String passwordHash = changes.password() == null ? null : passwordEncoder.encode(changes.password());
+        user.update(changes.username(), changes.email(), passwordHash, changes.bio(), changes.image());
 
-        if (request.password() != null) {
-            user.changePassword(passwordEncoder.encode(request.password()));
-        }
-
-        if (request.bio() != null) {
-            user.changeBio(request.bio());
-        }
-
-        if (request.image() != null) {
-            user.changeImage(request.image());
-        }
-
-        return toUserDto(user);
+        return UserDto.from(user, jwtService.generateToken(user.getId()));
     }
 
-    private UserDto toUserDto(User user) {
-        String token = jwtService.generateToken(user.getId());
-        return new UserDto(user.getEmail(), token, user.getUsername(), user.getBio(), user.getImage());
+    /** token 驗過了但使用者已不存在，視同 token 無效。 */
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(ApiException::invalidToken);
+    }
+
+    private void ensureUsernameAvailable(String username) {
+        if (userRepository.existsByUsername(username)) {
+            throw ApiException.conflict("username");
+        }
+    }
+
+    private void ensureEmailAvailable(String email) {
+        if (userRepository.existsByEmail(email)) {
+            throw ApiException.conflict("email");
+        }
     }
 }
