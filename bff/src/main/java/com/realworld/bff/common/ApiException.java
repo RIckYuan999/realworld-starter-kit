@@ -23,12 +23,20 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONFLICT, field, "has already been taken");
     }
 
+    public static ApiException notFound(String resource) {
+        return new ApiException(HttpStatus.NOT_FOUND, resource, "not found");
+    }
+
     public static ApiException invalidCredentials() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "email or password", "is invalid");
     }
 
     public static ApiException invalidToken() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "token", "is invalid");
+    }
+
+    public static ApiException unprocessable(String key, String detail) {
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, key, detail);
     }
 
     public HttpStatus getStatus() {
