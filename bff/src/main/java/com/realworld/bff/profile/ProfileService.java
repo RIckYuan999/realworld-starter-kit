@@ -25,9 +25,12 @@ public class ProfileService {
 
     @Transactional(readOnly = true)
     public ProfileDto getProfile(String username, Long currentUserId) {
-        User target = findUser(username);
-        boolean following = currentUserId != null && followRepository.existsByFollowerIdAndFolloweeId(currentUserId, target.getId());
-        return ProfileDto.from(target, following);
+        return toDto(findUser(username), currentUserId);
+    }
+
+    public ProfileDto toDto(User user, Long currentUserId) {
+        boolean following = currentUserId != null && followRepository.existsByFollowerIdAndFolloweeId(currentUserId, user.getId());
+        return ProfileDto.from(user, following);
     }
     
     @Transactional
@@ -48,4 +51,6 @@ public class ProfileService {
         followRepository.deleteByFollowerIdAndFolloweeId(currentUserId, target.getId());
         return ProfileDto.from(target, false);
     }
+
+
 }
